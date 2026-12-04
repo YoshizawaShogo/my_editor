@@ -42,4 +42,7 @@ jobs:
         with:
           toolchain: stable
       - run: cargo install cargo-about --locked --features cli
+      # The check generates offline, for a result that does not drift, so the
+      # crates whose license files it reads have to be downloaded first.
+      - run: cargo fetch --locked
       - run: scripts/check-third-party-licenses.sh
