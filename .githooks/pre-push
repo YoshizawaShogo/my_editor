@@ -11,3 +11,11 @@ if command -v cargo-deny >/dev/null 2>&1; then
 else
     echo "pre-push: cargo-deny not installed; skipping 'cargo deny check'" >&2
 fi
+
+# The third-party license notices `--license` prints must follow the
+# dependencies. Skipped, like cargo-deny, where cargo-about is not installed.
+if command -v cargo-about >/dev/null 2>&1; then
+    scripts/check-third-party-licenses.sh
+else
+    echo "pre-push: cargo-about not installed; skipping the license notice check" >&2
+fi

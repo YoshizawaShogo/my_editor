@@ -4,6 +4,8 @@ use my_editor::{
 };
 use std::path::PathBuf;
 
+mod cli;
+
 fn main() {
     cap_malloc_arenas();
     install_panic_hook();
@@ -31,34 +33,41 @@ fn cap_malloc_arenas() {
 
 fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    // `--status` is a doctor command: print tool availability and exit without
-    // ever entering raw mode, so it stays usable from scripts and CI.
-    if args.iter().any(|arg| arg == "--status") {
-        // Colour only for an interactive terminal, and honour NO_COLOR, so piped
-        // or redirected output stays plain.
-        let color = std::io::IsTerminal::is_terminal(&std::io::stdout())
-            && std::env::var_os("NO_COLOR").is_none();
-        print!(
-            "{}",
-            status::tool_report(
-                &Config::default(),
-                status::which,
-                &clipboard::backend_status(),
-                color
-            )
-        );
-        return Ok(());
-    }
+    let paths = match cli::parse(&args) {
+        // --help / --version / --license and usage errors print and exit before
+        // the terminal is touched.
+        cli::Invocation::Print { code, text } => {
+            cli::print(code, &text);
+            std::process::exit(code);
+        }
+        // `--status` is a doctor command: print tool availability and exit without
+        // ever entering raw mode, so it stays usable from scripts and CI.
+        cli::Invocation::Status => {
+            // Colour only for an interactive terminal, and honour NO_COLOR, so
+            // piped or redirected output stays plain.
+            let color = std::io::IsTerminal::is_terminal(&std::io::stdout())
+                && std::env::var_os("NO_COLOR").is_none();
+            print!(
+                "{}",
+                status::tool_report(
+                    &Config::default(),
+                    status::which,
+                    &clipboard::backend_status(),
+                    color
+                )
+            );
+            return Ok(());
+        }
+        cli::Invocation::Edit(paths) => paths,
+    };
 
     let tokio = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
     let terminal = TerminalSession::enter()?;
     let cwd = std::env::current_dir()?;
-    let paths = args
+    let paths = paths
         .into_iter()
-        // Flags are not file arguments.
-        .filter(|arg| !arg.starts_with("--"))
         .map(PathBuf::from)
         .map(|path| {
             if path.is_absolute() {

@@ -31,3 +31,15 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
+
+  # THIRD-PARTY-LICENSES.txt, which `--license` prints, must follow the
+  # dependencies: regenerate it and fail if it differs from the committed one.
+  licenses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+      - run: cargo install cargo-about --locked --features cli
+      - run: scripts/check-third-party-licenses.sh

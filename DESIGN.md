@@ -1168,7 +1168,7 @@ src/
 
 - 追加: `tree-sitter` と文法（`tree-sitter-toml` / `tree-sitter-md` / `tree-sitter-json`）、`unicode-width`、`ignore`、`grep`、`memmap2`（大容量ファイルの mmap。§4.2.1）。
 - `crossterm` に `event-stream` フィーチャを付与（非同期入力購読）。
-- **削除**: `clap`（複雑な起動オプションを設けないため。引数は `std::env::args` で任意のファイルパスを受けるだけ）。`walkdir` も `ignore` に置換できるため削除候補（実装時に判断）。
+- **削除**: `clap`（複雑な起動オプションを設けないため。引数は `std::env::args` を `src/cli.rs` で解釈する。受けるのはファイル・ディレクトリのパスと、単独で使う `--help`・`--version`・`--license`・`--status` だけ。知らない `-` 始まりの引数は終了コード2のエラー、`--` 以降は `-` で始まってもパス）。`walkdir` も `ignore` に置換できるため削除候補（実装時に判断）。
 - 既存の `lsp-server` / `lsp-types` / `ropey` / `ratatui` / `nix` / `vt100` / `tokio` / `fuzzy-matcher` / `regex` / `serde` / `toml` はそのまま活用。
 
 信頼度: tree-sitter（GitHub）、ignore/grep（ripgrep・BurntSushi）、lsp-server（rust-analyzer）、unicode-width は広く使われる高信頼クレートのみを採用する。
