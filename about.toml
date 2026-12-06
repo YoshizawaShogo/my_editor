@@ -25,6 +25,10 @@ targets = [
     "aarch64-apple-darwin",
 ]
 
+# 自分のクレート (Cargo.toml で publish = false) は第三者ではないので載せない。載せると
+# `--license` で自分の MIT が、冒頭と依存クレートの欄の2回出る。
+private = { ignore = true }
+
 # 実行ファイルに入らない開発用・ビルド用の依存は含めない。
 ignore-dev-dependencies = true
 ignore-build-dependencies = true

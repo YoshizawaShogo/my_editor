@@ -200,6 +200,10 @@ mod tests {
         assert!(text.contains("Apache License\n                           Version 2.0"));
         assert!(text.contains("THIRD-PARTY LICENSES"));
         assert!(text.contains("  - ratatui "));
+        // This crate is ours, not a third party's: its MIT text is given once,
+        // above, not again among the crates it is built from.
+        let (_, third_party) = text.split_once("THIRD-PARTY LICENSES").unwrap();
+        assert!(!third_party.contains(&format!("  - {NAME} ")));
 
         let Invocation::Print { code, text } = parse_args(&["-V"]) else {
             panic!("expected the version");
