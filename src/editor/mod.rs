@@ -1570,9 +1570,13 @@ impl Editor {
                         {
                             document.language = Some(language.name.clone());
                         }
-                        if let Some(language) = document.language.clone() {
-                            document.editable_mut().enable_highlight(&language);
-                        }
+                        // A file of no known language still has its `#` and `//`
+                        // comment lines picked out.
+                        let language = document
+                            .language
+                            .clone()
+                            .unwrap_or_else(|| crate::highlight::PLAIN_TEXT.to_owned());
+                        document.editable_mut().enable_highlight(&language);
                         // 再読込はエディタ内の編集を経由しないため、LSPサーバーが
                         // 開いている文書なら全文を送り直してテキストを揃える。
                         // これを怠ると以後の差分didChangeが古いテキストに適用され、
@@ -3573,9 +3577,11 @@ impl Editor {
                 .as_deref()
                 .and_then(|path| self.config.language_for_path(path))
                 .map(|language| language.name.clone());
-            if let Some(language) = document.language.clone()
-                && let crate::document::DocumentKind::Editable(editable) = &mut document.kind
-            {
+            let language = document
+                .language
+                .clone()
+                .unwrap_or_else(|| crate::highlight::PLAIN_TEXT.to_owned());
+            if let crate::document::DocumentKind::Editable(editable) = &mut document.kind {
                 editable.enable_highlight(&language);
             }
         }

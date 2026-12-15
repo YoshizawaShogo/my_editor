@@ -2808,6 +2808,24 @@ fn a_tcsh_script_is_coloured_as_csh_whatever_it_is_called() {
 }
 
 #[test]
+fn a_file_of_no_known_language_has_its_comment_lines_coloured() {
+    let mut editor = Editor::default();
+    editor.open_paths([PathBuf::from("notes.txt")]);
+    editor.update(AppEvent::Io(IoEvent::FileLoaded {
+        id: DocumentId(1),
+        result: Ok("todo\n# done\n".to_owned()),
+    }));
+    let buffer = editor.active_buffer().unwrap();
+    assert_eq!(buffer.language, None);
+    assert_eq!(buffer.syntax_spans.len(), 1);
+    assert_eq!(buffer.syntax_spans[0].kind, "comment");
+
+    // And it follows edits.
+    editor.update(AppEvent::TextPaste("// ".to_owned()));
+    assert_eq!(editor.active_buffer().unwrap().syntax_spans.len(), 2);
+}
+
+#[test]
 fn f6_twice_chooses_both_sides_of_a_comparison_afresh() {
     let mut editor = Editor::default();
     editor.update(AppEvent::Resize { cols: 80, rows: 24 });

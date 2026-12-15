@@ -5,6 +5,9 @@ use tree_sitter::{
 };
 
 mod csh;
+mod plain;
+
+pub use plain::NAME as PLAIN_TEXT;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HighlightSpan {
@@ -31,9 +34,10 @@ impl std::fmt::Debug for IncrementalHighlighter {
 
 impl IncrementalHighlighter {
     pub fn new(language_name: &str, source: &str) -> Option<Self> {
-        // csh has no tree-sitter grammar; it is highlighted by a regex pass that
-        // recomputes on every reparse, so there is no tree to maintain.
-        if language_name != "csh" {
+        // csh and plain text have no tree-sitter grammar; they are highlighted
+        // by a scan that recomputes on every reparse, so there is no tree to
+        // maintain.
+        if language_name != "csh" && language_name != PLAIN_TEXT {
             grammar(language_name)?;
         }
         let mut highlighter = Self {
@@ -67,6 +71,10 @@ impl IncrementalHighlighter {
             self.spans = csh::highlight(source);
             return;
         }
+        if self.language_name == PLAIN_TEXT {
+            self.spans = plain::highlight(source);
+            return;
+        }
         let Some((language, query_source)) = grammar(&self.language_name) else {
             return;
         };
@@ -88,6 +96,9 @@ impl IncrementalHighlighter {
 pub fn highlight(language_name: &str, source: &str) -> Vec<HighlightSpan> {
     if language_name == "csh" {
         return csh::highlight(source);
+    }
+    if language_name == PLAIN_TEXT {
+        return plain::highlight(source);
     }
     let Some((language, query_source)) = grammar(language_name) else {
         return Vec::new();
@@ -296,6 +307,21 @@ mod tests {
             !spans.iter().any(|span| span.kind.contains("keyword")),
             "keyword coloured inside comment/string: {spans:?}"
         );
+    }
+
+    #[test]
+    fn plain_text_marks_whole_comment_lines_only() {
+        let source = "# 設定\nname = 1\n    // note\nissue #12\n/ not\n#\r\n";
+        let comments: Vec<&str> = highlight(PLAIN_TEXT, source)
+            .iter()
+            .map(|span| {
+                assert_eq!(span.kind, "comment");
+                &source[span.start_byte..span.end_byte]
+            })
+            .collect();
+        // From the marker to the end of the line, indented or not, without the
+        // line break; a `#` further into a line is not one.
+        assert_eq!(comments, vec!["# 設定", "// note", "#"]);
     }
 
     #[test]
