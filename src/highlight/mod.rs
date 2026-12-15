@@ -5,6 +5,7 @@ use tree_sitter::{
 };
 
 mod csh;
+mod markdown;
 mod plain;
 
 pub use plain::NAME as PLAIN_TEXT;
@@ -84,7 +85,7 @@ impl IncrementalHighlighter {
         }
         self.tree = parser.parse(source, incremental.then_some(self.tree.as_ref()).flatten());
         self.spans = self.tree.as_ref().map_or_else(Vec::new, |tree| {
-            query_spans(&self.language_name, &language, query_source, tree, source)
+            tree_spans(&self.language_name, &language, query_source, tree, source)
         });
     }
 
@@ -110,7 +111,24 @@ pub fn highlight(language_name: &str, source: &str) -> Vec<HighlightSpan> {
     let Some(tree) = parser.parse(source, None) else {
         return Vec::new();
     };
-    query_spans(language_name, &language, query_source, &tree, source)
+    tree_spans(language_name, &language, query_source, &tree, source)
+}
+
+/// A parsed tree's spans: its grammar's query, and for Markdown what the
+/// block grammar leaves to others (see `markdown`).
+fn tree_spans(
+    language_name: &str,
+    language: &Language,
+    query_source: &str,
+    tree: &Tree,
+    source: &str,
+) -> Vec<HighlightSpan> {
+    let spans = query_spans(language_name, language, query_source, tree, source);
+    if language_name == "markdown" {
+        markdown::spans(spans, tree, source)
+    } else {
+        spans
+    }
 }
 
 pub fn warm_hover_highlighting() {
@@ -153,6 +171,7 @@ fn cached_query(
     static JSON: OnceLock<Option<Query>> = OnceLock::new();
     static TOML: OnceLock<Option<Query>> = OnceLock::new();
     static MARKDOWN: OnceLock<Option<Query>> = OnceLock::new();
+    static MARKDOWN_INLINE: OnceLock<Option<Query>> = OnceLock::new();
     static RUST: OnceLock<Option<Query>> = OnceLock::new();
     static BASH: OnceLock<Option<Query>> = OnceLock::new();
     static TCL: OnceLock<Option<Query>> = OnceLock::new();
@@ -162,6 +181,7 @@ fn cached_query(
         "json" => &JSON,
         "toml" => &TOML,
         "markdown" => &MARKDOWN,
+        "markdown_inline" => &MARKDOWN_INLINE,
         "rust" => &RUST,
         "bash" => &BASH,
         "tcl" => &TCL,
@@ -307,6 +327,43 @@ mod tests {
             !spans.iter().any(|span| span.kind.contains("keyword")),
             "keyword coloured inside comment/string: {spans:?}"
         );
+    }
+
+    /// The kind drawn at the first byte of `word`: the last span covering it,
+    /// as the renderer picks.
+    fn kind_at<'a>(spans: &'a [HighlightSpan], source: &str, word: &str) -> Option<&'a str> {
+        let byte = source.find(word).unwrap();
+        spans
+            .iter()
+            .rev()
+            .find(|span| span.start_byte <= byte && byte < span.end_byte)
+            .map(|span| span.kind.as_str())
+    }
+
+    #[test]
+    fn markdown_colours_inline_decoration_and_code_blocks() {
+        let source = "Some **bold** and `code` and [link](http://x)\n\n```rust\nlet name = \"s\";\n```\n\n```\nraw text\n```\n";
+        let spans = highlight("markdown", source);
+        assert_eq!(kind_at(&spans, source, "Some"), None);
+        assert_eq!(kind_at(&spans, source, "bold"), Some("text.strong"));
+        assert_eq!(kind_at(&spans, source, "code"), Some("text.literal"));
+        assert_eq!(kind_at(&spans, source, "link"), Some("text.reference"));
+        // A fenced block takes its language's colours over the block's own…
+        assert_eq!(kind_at(&spans, source, "let"), Some("keyword"));
+        assert_eq!(kind_at(&spans, source, "\"s\""), Some("string"));
+        assert_eq!(kind_at(&spans, source, "name"), Some("none"));
+        // …and one with no language is literal throughout, like a code span.
+        assert_eq!(kind_at(&spans, source, "raw"), Some("text.literal"));
+    }
+
+    #[test]
+    fn markdown_emphasis_runs_on_past_a_quote_marker_without_taking_it() {
+        let source = "> **one\n> two** three\n";
+        let spans = highlight("markdown", source);
+        assert_eq!(kind_at(&spans, source, "two"), Some("text.strong"));
+        assert_eq!(kind_at(&spans, source, "three"), None);
+        let marker = &source[source.find('\n').unwrap() + 1..];
+        assert_eq!(kind_at(&spans, source, marker), Some("punctuation.special"));
     }
 
     #[test]
