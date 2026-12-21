@@ -61,8 +61,9 @@ command -v x86_64-w64-mingw32-gcc >/dev/null || {
 mkdir -p "$install_dir"
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
-# アイコン（make-icon.py が描いた my_editor.ico）をリソースとして埋め込む。
-printf '1 ICON "%s"\n' "$here/my_editor.ico" > "$build/icon.rc"
+# アイコン（make-icon.py が描いた my_editor.ico）とマニフェスト（launcher.manifest、
+# 窓を conhost で開くため）をリソースとして埋め込む。
+printf '1 ICON "%s"\n1 24 "%s"\n' "$here/my_editor.ico" "$here/launcher.manifest" > "$build/icon.rc"
 x86_64-w64-mingw32-windres "$build/icon.rc" -O coff -o "$build/icon.o"
 MY_EDITOR_WSL_DISTRO=$distro MY_EDITOR_WSL_LAUNCHER=$launcher \
     rustc --edition 2024 -O -C strip=symbols --target "$target" -C link-arg="$build/icon.o" \
