@@ -61,8 +61,18 @@ command -v x86_64-w64-mingw32-gcc >/dev/null || {
 mkdir -p "$install_dir"
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
+# アイコン（make-icon.py が描いた my_editor.ico）をリソースとして埋め込む。
+printf '1 ICON "%s"\n' "$here/my_editor.ico" > "$build/icon.rc"
+x86_64-w64-mingw32-windres "$build/icon.rc" -O coff -o "$build/icon.o"
 MY_EDITOR_WSL_DISTRO=$distro MY_EDITOR_WSL_LAUNCHER=$launcher \
-    rustc --edition 2024 -O --target "$target" -o "$build/$app" "$here/launcher.rs"
+    rustc --edition 2024 -O -C strip=symbols --target "$target" -C link-arg="$build/icon.o" \
+    -o "$build/$app" "$here/launcher.rs"
+# 起動中の exe は上書きできないが名前は変えられるので、古いものは横によける
+# （前回よけたものは、もう終わっていれば消える）。
+rm -f "$install_dir/$app.old" 2>/dev/null || true
+if [ -e "$install_dir/$app" ] && ! cp "$build/$app" "$install_dir/$app" 2>/dev/null; then
+    mv "$install_dir/$app" "$install_dir/$app.old"
+fi
 cp "$build/$app" "$install_dir/$app"
 exe="$install_dir_windows\\$app"
 command="\"$exe\" \"%1\""

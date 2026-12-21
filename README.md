@@ -36,6 +36,7 @@ WSL の中で実行する。Windows 向けの起動用 `my_editor.exe`（`script
 - ダブルクリックすると `my_editor.exe` が Windows の既定のターミナルで窓を開き、`wsl.exe` を通して `~/.local/bin/my_editor-open` を呼ぶ。これが Windows のパスを WSL のパスに直し、ファイルのあるフォルダをワークスペースにして起動する。「プログラムから開く」で選べるのは .exe だけで、引数付きの `wsl.exe` は選べないため、この中継を挟む。
 - PATH は `~/.profile` から読むので、rust-analyzer など `~/.cargo/bin` のツールも使える。クリップボードは WSLg の X11 経由で Windows と共有される。
 - 「プログラムから開く」の候補に出す拡張子は `register-open-with.sh` の `extensions` で決めている。
+- `my_editor.exe` を引数なしで起動するとホーム（`~`）をワークスペースにして開くので、タスクバーやスタートにピン留めして使える。アイコンは `scripts/wsl/my_editor.ico`（`scripts/wsl/make-icon.py` で描き直せる）。
 - 取り消しは `scripts/wsl/register-open-with.sh --remove`。
 
 ## ライセンス
