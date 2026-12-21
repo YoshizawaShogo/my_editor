@@ -22,22 +22,47 @@ my_editor OPTION
 
 ## Windows から開く（WSL 経由）
 
-Windows 版のビルドは無い（内蔵ターミナルが Unix の疑似端末を使うため）。WSL に入れた my_editor を、エクスプローラーでファイルをダブルクリックしたときに開くエディタにできる。
+Windows 版のビルドは無い（内蔵ターミナルが Unix の疑似端末を使うため）。WSL に入れた my_editor を、エクスプローラーのダブルクリックやタスクバーから開けるようにする。
+
+### 初めて設定するとき（PC を替えたときも同じ）
+
+WSL の中で、このリポジトリのディレクトリから:
 
 ```bash
+rustup target add x86_64-pc-windows-gnu
+sudo apt install gcc-mingw-w64-x86-64
 cargo install --path . --locked
 scripts/wsl/register-open-with.sh
 ```
 
-WSL の中で実行する。Windows 向けの起動用 `my_editor.exe`（`scripts/wsl/launcher.rs`）を `%LOCALAPPDATA%\Programs\my_editor\` にビルドして置き、アプリとして登録する。ビルドには `rustup target add x86_64-pc-windows-gnu` と MinGW（`gcc-mingw-w64-x86-64`）が要る。登録するのは現在のユーザーの `HKCU\Software\Classes` だけで、管理者権限は要らない。
+1・2行目は Windows 用のラッパーをビルドする道具で、一度入れればよい。最後のスクリプトがラッパーのビルド・配置と Windows への登録をすべて行う（足りない道具があれば、その旨を言って止まる）。管理者権限は要らない。
 
-登録後、エクスプローラーでファイルを右クリック →「プログラムから開く」→「別のプログラムを選択」で my_editor を選び、「常に使う」にする（既定のアプリは Windows がプログラムからの変更を許さない）。一覧に無ければ「PC でアプリを選択する」で上の `my_editor.exe` を選ぶ。
+その後、Windows 側で一度だけ:
 
-- ダブルクリックすると `my_editor.exe` が Windows の既定のターミナルで窓を開き、`wsl.exe` を通して `~/.local/bin/my_editor-open` を呼ぶ。これが Windows のパスを WSL のパスに直し、ファイルのあるフォルダをワークスペースにして起動する。「プログラムから開く」で選べるのは .exe だけで、引数付きの `wsl.exe` は選べないため、この中継を挟む。
-- PATH は `~/.profile` から読むので、rust-analyzer など `~/.cargo/bin` のツールも使える。クリップボードは WSLg の X11 経由で Windows と共有される。
-- 「プログラムから開く」の候補に出す拡張子は `register-open-with.sh` の `extensions` で決めている。
-- `my_editor.exe` を引数なしで起動するとホーム（`~`）をワークスペースにして開くので、タスクバーやスタートにピン留めして使える。アイコンは `scripts/wsl/my_editor.ico`（`scripts/wsl/make-icon.py` で描き直せる。文字は DejaVu Sans Bold で、`fonts-dejavu-core` が要る）。
-- 取り消しは `scripts/wsl/register-open-with.sh --remove`。
+1. `.txt` などを右クリック →「プログラムから開く」→「別のプログラムを選択」→「PC でアプリを選択する」で `C:\Users\<ユーザー名>\AppData\Local\Programs\my_editor\my_editor.exe` を選び、「常に使う」にする。拡張子ごとに一度ずつ。
+2. タスクバーに置くなら、上の `my_editor.exe` を右クリック →「スタートにピン留めする」、スタートでそれを右クリック →「タスクバーにピン留めする」。
+
+### いつ何をするか
+
+| こんなとき | すること |
+|---|---|
+| エディタを更新した | `cargo install --path . --locked` だけ。Windows 側はそのまま |
+| `scripts/wsl/` の中身を変えた、アイコンを変えた | `scripts/wsl/register-open-with.sh` をもう一度（何度実行してもよい） |
+| やめたい | `scripts/wsl/register-open-with.sh --remove` |
+
+### 仕組み
+
+ダブルクリックからエディタまで、次の順に渡す。Windows は Linux のプログラムを直接は起動できないため。
+
+1. `my_editor.exe`（Windows 側のラッパー、`scripts/wsl/launcher.rs`）: 従来のコンソール（conhost）の窓を自分で開き、その中で `wsl.exe` を呼ぶ。Windows Terminal に窓を任せると、タスクバーで my_editor とは別のアプリとして並ぶため（`launcher.manifest` の `consoleAllocationPolicy=detached`）。
+2. `wsl.exe`（Windows 標準）: WSL の中のプログラムを起動する。
+3. `~/.local/bin/my_editor-open`（WSL 側のスクリプト、`scripts/wsl/my_editor-open`）: `C:\...` のパスを `/mnt/c/...` に直し、ファイルのあるフォルダをワークスペースにし、`~/.profile` から PATH を読む（rust-analyzer などのため）。
+4. `my_editor`（本体）。
+
+- 「プログラムから開く」の候補に出す拡張子は `register-open-with.sh` の `extensions` で決めている。登録先は現在のユーザーの `HKCU\Software\Classes`。
+- `my_editor.exe` を引数なしで起動するとホーム（`~`）をワークスペースにして開く。
+- クリップボードは WSLg の X11 経由で Windows と共有される。
+- アイコンは `scripts/wsl/my_editor.ico`。`scripts/wsl/make-icon.py` で描き直せる（文字は DejaVu Sans Bold で、`fonts-dejavu-core` が要る）。
 
 ## ライセンス
 
