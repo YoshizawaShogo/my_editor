@@ -1,7 +1,7 @@
 #!/bin/bash
 # Windows からダブルクリックされたファイルを WSL の my_editor で開く。
 #
-# Windows 側の関連付け（register-open-with.sh が登録する）は
+# Windows 側の起動用 my_editor.exe（launcher.rs）は
 #   wsl.exe -d <distro> -e ~/.local/bin/my_editor-open "C:\...\file.txt"
 # の形でこれを呼ぶ。Windows のパスを WSL のパスに直し、そのファイルのある
 # フォルダをルートにして起動する（エディタは起動時のディレクトリをワークスペースの

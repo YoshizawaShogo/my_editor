@@ -29,9 +29,11 @@ cargo install --path . --locked
 scripts/wsl/register-open-with.sh
 ```
 
-WSL の中で実行する。登録するのは現在のユーザーの `HKCU\Software\Classes` だけで、管理者権限は要らない。登録後、エクスプローラーでファイルを右クリック →「プログラムから開く」→「別のプログラムを選択」で my_editor を選び、「常に使う」にする（既定のアプリは Windows がプログラムからの変更を許さない）。
+WSL の中で実行する。Windows 向けの起動用 `my_editor.exe`（`scripts/wsl/launcher.rs`）を `%LOCALAPPDATA%\Programs\my_editor\` にビルドして置き、アプリとして登録する。ビルドには `rustup target add x86_64-pc-windows-gnu` と MinGW（`gcc-mingw-w64-x86-64`）が要る。登録するのは現在のユーザーの `HKCU\Software\Classes` だけで、管理者権限は要らない。
 
-- ダブルクリックすると `wsl.exe` が Windows の既定のターミナルで窓を開き、`~/.local/bin/my_editor-open` が Windows のパスを WSL のパスに直して、ファイルのあるフォルダをワークスペースにして起動する。
+登録後、エクスプローラーでファイルを右クリック →「プログラムから開く」→「別のプログラムを選択」で my_editor を選び、「常に使う」にする（既定のアプリは Windows がプログラムからの変更を許さない）。一覧に無ければ「PC でアプリを選択する」で上の `my_editor.exe` を選ぶ。
+
+- ダブルクリックすると `my_editor.exe` が Windows の既定のターミナルで窓を開き、`wsl.exe` を通して `~/.local/bin/my_editor-open` を呼ぶ。これが Windows のパスを WSL のパスに直し、ファイルのあるフォルダをワークスペースにして起動する。「プログラムから開く」で選べるのは .exe だけで、引数付きの `wsl.exe` は選べないため、この中継を挟む。
 - PATH は `~/.profile` から読むので、rust-analyzer など `~/.cargo/bin` のツールも使える。クリップボードは WSLg の X11 経由で Windows と共有される。
 - 「プログラムから開く」の候補に出す拡張子は `register-open-with.sh` の `extensions` で決めている。
 - 取り消しは `scripts/wsl/register-open-with.sh --remove`。
