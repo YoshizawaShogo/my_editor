@@ -6550,3 +6550,106 @@ fn makefile_tab_inserts_a_real_tab() {
     assert_eq!(buffer.view.selections.primary().head, CharIdx(1));
     assert_eq!(buffer.tab_size, 4);
 }
+
+/// A file picker over `files`, with `query` typed into it.
+fn file_picker_with(editor: &mut Editor, files: &[&str], query: &str) {
+    editor.update(AppEvent::Resize { cols: 80, rows: 24 });
+    let token = editor
+        .open_directory_picker()
+        .into_iter()
+        .find_map(|effect| match effect {
+            Effect::StartFileScan { token, .. } => Some(token),
+            _ => None,
+        })
+        .expect("the file picker scans the workspace");
+    editor.update(AppEvent::FileScan(FileScanEvent::Batch {
+        token,
+        paths: files.iter().map(PathBuf::from).collect(),
+    }));
+    for character in query.chars() {
+        editor.update(AppEvent::TextInput(character));
+    }
+}
+
+fn picker_labels(editor: &Editor) -> Vec<String> {
+    editor
+        .picker_view()
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|item| item.label)
+        .collect()
+}
+
+#[test]
+fn a_name_that_only_fuzzy_matches_can_still_be_created() {
+    let mut editor = Editor::default();
+    file_picker_with(&mut editor, &["tmp/test.txt", "notes.txt"], "tmp.txt");
+
+    // The new name is offered above the files it happens to match…
+    assert_eq!(picker_labels(&editor)[0], "+ Create tmp.txt");
+    assert_eq!(picker_labels(&editor)[1], "tmp/test.txt");
+    // …but Enter still takes the best match, as before the row existed.
+    let effects = editor.update(Command::PickerConfirm.into());
+    assert!(
+        matches!(effects.as_slice(), [Effect::ReadFile { path, .. }] if path == &PathBuf::from("tmp/test.txt")),
+        "{effects:?}"
+    );
+
+    // Up from the first match reaches the row, and Enter there creates it.
+    let mut editor = Editor::default();
+    file_picker_with(&mut editor, &["tmp/test.txt"], "tmp.txt");
+    editor.update(Command::PickerUp.into());
+    let effects = editor.update(Command::PickerConfirm.into());
+    assert!(
+        matches!(effects.as_slice(), [Effect::ResolveDirectPath { input, .. }] if input == "tmp.txt"),
+        "{effects:?}"
+    );
+}
+
+#[test]
+fn the_create_row_is_a_button() {
+    let mut editor = Editor::default();
+    file_picker_with(&mut editor, &["tmp/test.txt"], "tmp.txt");
+
+    // Below the border and the title.
+    let effects = editor.update(AppEvent::Mouse(MouseInput {
+        event: MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 20,
+            row: 3,
+            modifiers: KeyModifiers::NONE,
+        },
+        clicks: 1,
+    }));
+
+    assert!(
+        matches!(effects.as_slice(), [Effect::ResolveDirectPath { input, .. }] if input == "tmp.txt"),
+        "{effects:?}"
+    );
+    assert!(editor.picker_view().is_none());
+}
+
+#[test]
+fn an_existing_file_is_not_offered_for_creation() {
+    let mut editor = Editor::default();
+    file_picker_with(&mut editor, &["notes.txt", "src/main.rs"], "notes.txt");
+    assert_eq!(picker_labels(&editor), vec!["notes.txt".to_owned()]);
+
+    // A `./` path is answered by a listing of its folder instead.
+    let mut editor = Editor::default();
+    file_picker_with(&mut editor, &["notes.txt"], "./notes.txt");
+    let token = editor.picker.as_ref().unwrap().scan_token.unwrap();
+    let listed = editor.workspace_root.join("notes.txt");
+    editor.update(AppEvent::FileScan(FileScanEvent::PathCompletions {
+        token,
+        paths: vec![listed],
+    }));
+    assert!(
+        !picker_labels(&editor)
+            .iter()
+            .any(|label| label.starts_with("+ Create")),
+        "{:?}",
+        picker_labels(&editor)
+    );
+}

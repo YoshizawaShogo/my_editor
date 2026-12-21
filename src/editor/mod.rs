@@ -382,8 +382,9 @@ impl Editor {
                 {
                     if !self.picker_contains(mouse.event.column, mouse.event.row) {
                         self.close_picker();
+                        return Vec::new();
                     }
-                    return Vec::new();
+                    return self.picker_click(mouse.event.row);
                 }
                 if self.search().is_some() {
                     let (pane_x, _, pane_width, _) = self.search_pane_rect();
@@ -1250,28 +1251,40 @@ impl Editor {
 
     pub fn picker_view(&self) -> Option<PickerView> {
         let picker = self.picker.as_ref()?;
-        let start = picker
-            .selected
-            .saturating_sub(PICKER_VIEW_WINDOW / 2)
-            .min(picker.filtered.len().saturating_sub(PICKER_VIEW_WINDOW));
+        let (start, selected, rows) = picker.window();
         let matcher = SkimMatcherV2::default();
-        let items = picker
-            .filtered
-            .iter()
-            .skip(start)
-            .take(PICKER_VIEW_WINDOW)
-            .filter_map(|index| picker.candidates.get(*index))
-            .map(|candidate| {
-                let label = self.candidate_label(candidate);
-                let matched = if picker.query.is_empty() {
-                    Vec::new()
-                } else {
-                    matcher
-                        .fuzzy_indices(&label, &picker.query)
-                        .map_or_else(Vec::new, |(_, indices)| indices)
-                };
-                PickerViewItem { label, matched }
-            })
+        // The rows are the `+ Create` row, if any, then the candidates.
+        let create_row = picker
+            .create
+            .as_ref()
+            .filter(|_| start == 0)
+            .map(|name| PickerViewItem {
+                label: format!("+ Create {name}"),
+                matched: Vec::new(),
+            });
+        let offset = usize::from(picker.create.is_some());
+        let shown = usize::from(create_row.is_some());
+        let items = create_row
+            .into_iter()
+            .chain(
+                picker
+                    .filtered
+                    .iter()
+                    .skip(start.saturating_sub(offset))
+                    .take(PICKER_VIEW_WINDOW - shown)
+                    .filter_map(|index| picker.candidates.get(*index))
+                    .map(|candidate| {
+                        let label = self.candidate_label(candidate);
+                        let matched = if picker.query.is_empty() {
+                            Vec::new()
+                        } else {
+                            matcher
+                                .fuzzy_indices(&label, &picker.query)
+                                .map_or_else(Vec::new, |(_, indices)| indices)
+                        };
+                        PickerViewItem { label, matched }
+                    }),
+            )
             .collect();
         Some(PickerView {
             title: match picker.mode {
@@ -1294,9 +1307,9 @@ impl Editor {
             },
             query: picker.query.clone(),
             items,
-            selected: picker.selected.saturating_sub(start),
+            selected: selected - start,
             has_before: start > 0,
-            has_after: start + PICKER_VIEW_WINDOW < picker.filtered.len(),
+            has_after: start + PICKER_VIEW_WINDOW < rows,
             total: picker.filtered.len(),
         })
     }
@@ -5038,6 +5051,8 @@ impl Editor {
             scan_token,
             path_listing_start: None,
             pair: None,
+            create: None,
+            create_selected: false,
         });
         self.focus = Focus::Overlay;
         self.dirty = true;
@@ -5080,6 +5095,8 @@ impl Editor {
             scan_token: None,
             path_listing_start: None,
             pair: Some(Side::Right),
+            create: None,
+            create_selected: false,
         });
         self.focus = Focus::Overlay;
         self.dirty = true;
@@ -5115,6 +5132,8 @@ impl Editor {
             scan_token: None,
             path_listing_start: None,
             pair: None,
+            create: None,
+            create_selected: false,
         });
         self.focus = Focus::Overlay;
         self.dirty = true;
@@ -5164,6 +5183,8 @@ impl Editor {
             scan_token: Some(token),
             path_listing_start: None,
             pair: None,
+            create: None,
+            create_selected: false,
         });
         self.focus = Focus::Overlay;
         self.set_status("Scanning files…".to_owned());
@@ -5234,6 +5255,7 @@ impl Editor {
                 picker.ranking_cache.clear();
                 picker.selected = 0;
                 picker.scan_token = None;
+                self.offer_to_create();
                 self.finish_progress("file-scan");
                 self.dirty = true;
             }
@@ -6176,6 +6198,38 @@ impl Editor {
     }
 
     fn refresh_picker(&mut self) {
+        self.rank_picker();
+        self.offer_to_create();
+    }
+
+    /// Offer the typed name as a new file when it names none of the files
+    /// found: only in the file picker, for a single pick (a pair's pick lands
+    /// in the other pane, see `confirm_picker`), and inside the workspace,
+    /// which is the only place a new file is made.
+    fn offer_to_create(&mut self) {
+        let Some(picker) = &self.picker else {
+            return;
+        };
+        let name = picker.query.trim();
+        let offered = picker.mode == PickerMode::Directory
+            && picker.pair.is_none()
+            && !name.is_empty()
+            && !name.ends_with('/')
+            && !name.starts_with(['/', '~'])
+            && !name.starts_with("..")
+            && !picker.filtered.iter().any(|index| {
+                picker.candidates.get(*index).is_some_and(|candidate| {
+                    let label = self.candidate_label(candidate);
+                    label == name || name.strip_prefix("./") == Some(label.as_str())
+                })
+            });
+        let create = offered.then(|| name.to_owned());
+        let picker = self.picker.as_mut().expect("picker exists");
+        picker.create_selected &= create.is_some();
+        picker.create = create;
+    }
+
+    fn rank_picker(&mut self) {
         let Some(picker) = &self.picker else {
             return;
         };
@@ -6269,6 +6323,20 @@ impl Editor {
         let Some(picker) = &mut self.picker else {
             return;
         };
+        // Up from the first candidate reaches the `+ Create` row above it, and
+        // down from there comes back to the first candidate.
+        if picker.create.is_some() {
+            if amount < 0 && picker.selected == 0 {
+                picker.create_selected = true;
+                self.dirty = true;
+                return;
+            }
+            if amount > 0 && picker.create_selected {
+                picker.create_selected = false;
+                self.dirty = true;
+                return;
+            }
+        }
         let max = picker.filtered.len().saturating_sub(1);
         picker.selected = if amount < 0 {
             picker.selected.saturating_sub(amount.unsigned_abs())
@@ -6427,6 +6495,15 @@ impl Editor {
         let Some(picker) = self.picker.take() else {
             return Vec::new();
         };
+        if picker.create_selected
+            && let Some(name) = picker.create
+        {
+            self.focus = Focus::Editor(picker.return_side);
+            return vec![Effect::ResolveDirectPath {
+                input: name,
+                root: self.workspace_root.clone(),
+            }];
+        }
         let Some(candidate_index) = picker.filtered.get(picker.selected) else {
             // A path that matches nothing is created where the caret is, which
             // in a pair is not the pane being picked for: leave the list up.
@@ -6597,6 +6674,21 @@ impl Editor {
         self.focus = Focus::Editor(final_side);
         self.dirty = true;
         effects
+    }
+
+    /// The `+ Create` row is a button: a click on it creates the file. The
+    /// rest of the picker stays keyboard-only. The row is the first one, below
+    /// the top border and the title, shown only while the list starts at the
+    /// top (see `draw_picker`).
+    fn picker_click(&mut self, row: u16) -> Vec<Effect> {
+        let Some(picker) = &mut self.picker else {
+            return Vec::new();
+        };
+        if row != 3 || picker.create.is_none() || picker.window().0 != 0 {
+            return Vec::new();
+        }
+        picker.create_selected = true;
+        self.confirm_picker()
     }
 
     fn picker_contains(&self, column: u16, row: u16) -> bool {
@@ -7616,9 +7708,33 @@ struct PickerState {
     /// Picking a pair of buffers — Ctrl+G pressed twice — and which pane this
     /// pick fills: the left first, then the right. `None` for a single pick.
     pair: Option<Side>,
+    /// The name typed, when it names no file yet: offered as a `+ Create` row
+    /// above the candidates. Typing a new name used to land on whatever it
+    /// fuzzy-matched, with only a `./` prefix reaching the create path.
+    create: Option<String>,
+    /// The `+ Create` row is highlighted rather than `selected`. It sits above
+    /// the candidates but is not where the highlight starts, so Enter after a
+    /// name still opens the best match, as it did before the row existed.
+    create_selected: bool,
 }
 
 impl PickerState {
+    /// The rows on screen: `(first row, highlighted row, all rows)`, counting
+    /// the `+ Create` row as row 0 when there is one.
+    fn window(&self) -> (usize, usize, usize) {
+        let offset = usize::from(self.create.is_some());
+        let rows = self.filtered.len() + offset;
+        let selected = if self.create_selected || (offset == 1 && self.filtered.is_empty()) {
+            0
+        } else {
+            self.selected + offset
+        };
+        let start = selected
+            .saturating_sub(PICKER_VIEW_WINDOW / 2)
+            .min(rows.saturating_sub(PICKER_VIEW_WINDOW));
+        (start, selected, rows)
+    }
+
     /// Whether this picker offers files at all — the command palette and the
     /// buffer list do not, so a path typed into them stays a fuzzy pattern.
     fn accepts_paths(&self) -> bool {
