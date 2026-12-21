@@ -20,6 +20,22 @@ my_editor OPTION
 
 オプションは単独で使う。知らないオプションは終了コード2のエラーになる。
 
+## Windows から開く（WSL 経由）
+
+Windows 版のビルドは無い（内蔵ターミナルが Unix の疑似端末を使うため）。WSL に入れた my_editor を、エクスプローラーでファイルをダブルクリックしたときに開くエディタにできる。
+
+```bash
+cargo install --path . --locked
+scripts/wsl/register-open-with.sh
+```
+
+WSL の中で実行する。登録するのは現在のユーザーの `HKCU\Software\Classes` だけで、管理者権限は要らない。登録後、エクスプローラーでファイルを右クリック →「プログラムから開く」→「別のプログラムを選択」で my_editor を選び、「常に使う」にする（既定のアプリは Windows がプログラムからの変更を許さない）。
+
+- ダブルクリックすると `wsl.exe` が Windows の既定のターミナルで窓を開き、`~/.local/bin/my_editor-open` が Windows のパスを WSL のパスに直して、ファイルのあるフォルダをワークスペースにして起動する。
+- PATH は `~/.profile` から読むので、rust-analyzer など `~/.cargo/bin` のツールも使える。クリップボードは WSLg の X11 経由で Windows と共有される。
+- 「プログラムから開く」の候補に出す拡張子は `register-open-with.sh` の `extensions` で決めている。
+- 取り消しは `scripts/wsl/register-open-with.sh --remove`。
+
 ## ライセンス
 
 MIT License と Apache License 2.0 のデュアルライセンス。どちらかを選んで使える（[LICENSE-MIT](LICENSE-MIT)、[LICENSE-APACHE](LICENSE-APACHE)）。

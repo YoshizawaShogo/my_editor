@@ -1,0 +1,24 @@
+#!/bin/bash
+# Windows からダブルクリックされたファイルを WSL の my_editor で開く。
+#
+# Windows 側の関連付け（register-open-with.sh が登録する）は
+#   wsl.exe -d <distro> -e ~/.local/bin/my_editor-open "C:\...\file.txt"
+# の形でこれを呼ぶ。Windows のパスを WSL のパスに直し、そのファイルのある
+# フォルダをルートにして起動する（エディタは起動時のディレクトリをワークスペースの
+# ルートにするため。wsl.exe から来たままだと C:\Windows\System32 などになる）。
+
+# wsl.exe -e はログインシェルを通らないので、rust-analyzer など ~/.cargo/bin の
+# ツールが PATH に無い。ログイン時と同じ PATH にする。
+# shellcheck source=/dev/null
+[ -f "$HOME/.profile" ] && . "$HOME/.profile" >/dev/null 2>&1
+
+if [ $# -eq 0 ]; then
+    cd "$HOME" && exec my_editor
+fi
+
+path=$(wslpath -u "$1" 2>/dev/null) || path=$1
+if [ -d "$path" ]; then
+    cd "$path" && exec my_editor
+fi
+cd "$(dirname -- "$path")" 2>/dev/null || cd "$HOME" || exit 1
+exec my_editor "$path"
