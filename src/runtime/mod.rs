@@ -1489,6 +1489,11 @@ fn is_git_ignored(path: &Path) -> bool {
         .arg(directory)
         .args(["check-ignore", "-q", "--"])
         .arg(path)
+        // Outside a repository git says so on stderr, which would land on the
+        // editor's screen: only the exit status is wanted.
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .status()
         .map(|status| status.success())
         .unwrap_or(false)
