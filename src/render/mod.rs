@@ -1405,8 +1405,9 @@ fn draw_picker(frame: &mut Frame<'_>, picker: &crate::editor::PickerView) {
         ))
         .max()
         .unwrap_or(0);
-    // +2 for the popup's left and right borders.
-    let wanted = u16::try_from(widest.saturating_add(2)).unwrap_or(u16::MAX);
+    // +4 for the popup's left and right borders and a column of space inside
+    // each: paths ran right up against the frame.
+    let wanted = u16::try_from(widest.saturating_add(4)).unwrap_or(u16::MAX);
     let width = wanted
         .max(PICKER_DEFAULT_WIDTH)
         .clamp(1, viewport.width.saturating_sub(4).max(1));
@@ -1421,7 +1422,16 @@ fn draw_picker(frame: &mut Frame<'_>, picker: &crate::editor::PickerView) {
         width,
         height,
     };
-    let inner = draw_popup_frame(frame, area);
+    let framed = draw_popup_frame(frame, area);
+    let inner = if framed.width > 2 {
+        Rect {
+            x: framed.x + 1,
+            width: framed.width - 2,
+            ..framed
+        }
+    } else {
+        framed
+    };
     let mut lines = vec![Line::from(vec![
         Span::styled(format!("{}  ", picker.title), Style::default().fg(MUTED)),
         Span::styled(&picker.query, Style::default().fg(FG)),
