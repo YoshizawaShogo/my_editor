@@ -143,7 +143,16 @@ impl Runtime {
                             .as_mut()
                             .reset(tokio::time::Instant::now() + disk_poll.period());
                     }
-                    self.enqueue_raw_input(raw);
+                    // Handled here, not queued behind other events: the drain
+                    // in `process_events` applies the keys still waiting in
+                    // `raw_rx` straight away, so a key queued in `rx` would land
+                    // after the ones typed after it ("hello" became "hlloe"
+                    // whenever `select!` happened to take two keys in a row).
+                    if let Some(event) =
+                        translate(raw, &self.editor.focus(), &mut self.pending_keys)
+                    {
+                        self.process_events(event).await?;
+                    }
                 }
                 Some(event) = self.rx.recv() => {
                     self.process_events(event).await?;
@@ -161,12 +170,6 @@ impl Runtime {
 
         input_task.abort();
         Ok(())
-    }
-
-    fn enqueue_raw_input(&mut self, raw: RawInput) {
-        if let Some(event) = translate(raw, &self.editor.focus(), &mut self.pending_keys) {
-            let _ = self.tx.send(event);
-        }
     }
 
     async fn process_events(&mut self, first: AppEvent) -> Result<()> {
