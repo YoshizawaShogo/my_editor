@@ -6653,3 +6653,53 @@ fn an_existing_file_is_not_offered_for_creation() {
         picker_labels(&editor)
     );
 }
+
+#[test]
+fn a_file_made_from_the_picker_replaces_the_blank_untitled_buffer() {
+    let mut editor = Editor::default();
+    file_picker_with(&mut editor, &["notes.txt"], "a.md");
+    editor.update(Command::PickerUp.into());
+    editor.update(Command::PickerConfirm.into());
+    editor.update(AppEvent::Io(IoEvent::DirectPathResolved {
+        path: PathBuf::from("a.md"),
+        exists: false,
+        parent_exists: true,
+        inside_root: true,
+    }));
+
+    // Only the new file is left to switch to.
+    let labels: Vec<_> = editor
+        .documents
+        .keys()
+        .map(|id| editor.document_label(*id))
+        .collect();
+    assert_eq!(labels, vec!["a.md".to_owned()]);
+}
+
+#[test]
+fn an_untitled_buffer_with_text_in_it_is_kept() {
+    let mut editor = Editor::default();
+    editor.update(AppEvent::TextInput('x'));
+    editor.open_paths([PathBuf::from("a.md")]);
+
+    assert_eq!(editor.documents.len(), 2);
+}
+
+#[test]
+fn a_new_file_and_an_untitled_buffer_colour_comment_lines_as_they_are_typed() {
+    // The untitled buffer the editor starts with.
+    let mut editor = Editor::default();
+    editor.update(AppEvent::TextPaste("# note\n".to_owned()));
+    assert_eq!(editor.active_buffer().unwrap().syntax_spans.len(), 1);
+
+    // A file made from the picker, never read from disk.
+    let mut editor = Editor::default();
+    editor.update(AppEvent::Io(IoEvent::DirectPathResolved {
+        path: PathBuf::from("new.txt"),
+        exists: false,
+        parent_exists: true,
+        inside_root: true,
+    }));
+    editor.update(AppEvent::TextPaste("# note\n".to_owned()));
+    assert_eq!(editor.active_buffer().unwrap().syntax_spans.len(), 1);
+}

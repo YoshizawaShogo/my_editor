@@ -150,6 +150,11 @@ pub struct Document {
 
 impl Document {
     pub fn scratch() -> Self {
+        // No language yet, but `#` and `//` comment lines are picked out all
+        // the same (`highlight::plain`). Loading a file replaces this with its
+        // language's highlighter.
+        let mut editable = Editable::default();
+        editable.enable_highlight(crate::highlight::PLAIN_TEXT);
         Self {
             path: None,
             language: None,
@@ -157,7 +162,7 @@ impl Document {
             external_changed: false,
             git_branch: None,
             git_status: None,
-            kind: DocumentKind::Editable(Editable::default()),
+            kind: DocumentKind::Editable(editable),
             lsp: DocumentLsp::default(),
         }
     }

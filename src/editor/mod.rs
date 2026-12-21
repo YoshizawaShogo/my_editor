@@ -892,10 +892,6 @@ impl Editor {
 
     pub fn open_paths(&mut self, paths: impl IntoIterator<Item = PathBuf>) -> Vec<Effect> {
         let paths: Vec<_> = paths.into_iter().collect();
-        if !paths.is_empty() {
-            self.documents.remove(&DocumentId(0));
-            self.last_views.remove(&DocumentId(0));
-        }
         let mut effects = Vec::new();
         for path in paths {
             let (id, load) = self.document_for_path(path);
@@ -908,7 +904,38 @@ impl Editor {
             }
             effects.extend(load);
         }
+        self.discard_blank_scratches();
         effects
+    }
+
+    /// Drop the untitled buffers nobody wrote in once a file takes their place:
+    /// the one the editor starts with, and the one closing the last file leaves.
+    /// They only stand in for "no file", and stayed in the buffer list as
+    /// `Untitled 0` after a file was made with the picker. One still on screen,
+    /// or with anything typed into it, stays.
+    fn discard_blank_scratches(&mut self) {
+        let shown: HashSet<DocumentId> = self
+            .layout
+            .panes_mut()
+            .into_iter()
+            .map(|pane| pane.view.doc)
+            .collect();
+        let blank: Vec<DocumentId> = self
+            .documents
+            .iter()
+            .filter(|(id, document)| {
+                !shown.contains(id)
+                    && document.path.is_none()
+                    && document.editable_opt().is_some_and(|editable| {
+                        !editable.modified && editable.text().len_chars() == 0
+                    })
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for id in blank {
+            self.documents.remove(&id);
+            self.last_views.remove(&id);
+        }
     }
 
     /// The document for `path` and the effect that loads its text, without
@@ -1766,8 +1793,16 @@ impl Editor {
                         .config
                         .language_for_path(&path)
                         .map(|language| language.name.clone());
+                    // Nothing is read from disk for a new file, so its colouring
+                    // starts here rather than on load.
+                    let language = document
+                        .language
+                        .clone()
+                        .unwrap_or_else(|| crate::highlight::PLAIN_TEXT.to_owned());
+                    document.editable_mut().enable_highlight(&language);
                     self.documents.insert(id, document);
                     self.show_only(View::new(id));
+                    self.discard_blank_scratches();
                     self.set_status(format!("New file: {}", path.display()));
                     effects.extend(self.start_or_open_lsp(id));
                 } else if inside_root {
