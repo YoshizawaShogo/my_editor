@@ -93,7 +93,7 @@ coloring`, and an empty popup rectangle is drawn in the top-right.
 
 **Findings:**
 - `pylsp` **is now installed** (`my_editor --status` shows
-  `✓ pylsp /home/shogo/.local/bin/pylsp`; clangd is present too). So a missing
+  `✓ pylsp ~/.local/bin/pylsp`; clangd is present too). So a missing
   tool is *no longer* the explanation — the Python trouble is a real bug to
   investigate now that the server is available. Retest and capture what pylsp
   actually returns (completion/hover/diagnostics) vs. what the editor shows.

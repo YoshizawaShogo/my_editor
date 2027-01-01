@@ -112,7 +112,7 @@
 - 上記対応後は単体テスト110件、`cargo clippy --all-targets -- -D warnings`、`git diff --check`が成功した。
 - TOMLの`editor.tab_size`/`editor.insert_spaces`を編集・描画・hit-testへ接続し、言語単位の`tab_size`/`insert_spaces`上書きと拡張子なしの`filenames`判定を追加した。Makefileは既定で実タブを使う。
 - 選択なしTabは各カーソル位置へ設定幅を挿入してcaretを進め、範囲選択時だけ対象行をまとめてインデントするよう修正した。アンインデントは既存の先頭空白量でクランプし、undo時の選択も保持する。
-- `editor.shell`をPTY起動へ接続し、未指定時だけ`$SHELL`/`/bin/sh`へフォールバックするようにした。`/home/shogo/.my_editor_rc.toml`には幅4・space入力・Makefile実タブ・Rust設定と`my_shell_using_crates` release binaryを明示した。
+- `editor.shell`をPTY起動へ接続し、未指定時だけ`$SHELL`/`/bin/sh`へフォールバックするようにした。`~/.my_editor_rc.toml`には幅4・space入力・Makefile実タブ・Rust設定と`my_shell_using_crates` release binaryを明示した。
 - マルチカーソルの副カーソルをセル置換ではなく結合縦線の重ね描画へ変更し、カーソル位置の文字と隣接セルが消えないようにした。
 - 上記対応後は単体テスト114件、`cargo clippy --all-targets -- -D warnings`、`git diff --check`が成功した。
 - シェルペインのマウスドラッグ選択を追加した。選択開始時のvt100画面をスナップショットとして保持・反転表示し、後続PTY出力に影響されない文字列をドラッグ完了時にOSC52で端末側クリップボードへ送る。キー入力で選択を解除し、未選択時の`Ctrl+C`はSIGINTを維持する。
