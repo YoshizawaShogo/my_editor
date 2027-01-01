@@ -2,6 +2,33 @@
 
 ターミナルで動くテキストエディタ。
 
+## ダウンロード
+
+[Releases](https://github.com/YoshizawaShogo/my_editor/releases) の `my_editor-x86_64-unknown-linux-musl.tar.gz` を展開し、出てきた `my_editor` を PATH の通ったフォルダ（`~/.local/bin` など）に置く。x86_64 の Linux 向けで、静的リンク（musl）なので glibc の版によらず動く。実行ファイルは GitHub Actions がこのリポジトリのソースから作っている。実行権限はダウンロードで落ちるので、tar.gz に入れてある。
+
+```bash
+tar -xzf my_editor-x86_64-unknown-linux-musl.tar.gz
+mv my_editor ~/.local/bin/
+```
+
+ダウンロードしたものが同じファイルかは、同じフォルダに `.sha256` のファイルも置いて確かめる（Releases の説明にも値を書いてある）。
+
+```bash
+sha256sum -c my_editor-x86_64-unknown-linux-musl.tar.gz.sha256
+```
+
+[GitHub CLI](https://cli.github.com/) があれば、このリポジトリで作られたものだという証明書も確かめられる。
+
+```bash
+gh attestation verify my_editor-x86_64-unknown-linux-musl.tar.gz --repo YoshizawaShogo/my_editor
+```
+
+Windows から開くためのランチャー（下の「Windows から開く」）は配っていない。使うなら手元で作る。
+
+ソースから入れるなら `cargo install --path . --locked`。
+
+新しい版を配るときは、`Cargo.toml` の `version` を上げてコミットし、同じ番号のタグ（`v0.1.0` など）を push する（`.github/workflows/release.yml`）。
+
 ## 起動
 
 ```
@@ -76,3 +103,5 @@ MIT License と Apache License 2.0 のデュアルライセンス。どちらか
 cargo install cargo-about --locked --features cli
 cargo about generate --offline --locked --fail -o THIRD-PARTY-LICENSES.txt about.hbs
 ```
+
+配布版（musl 向け）は、C の標準ライブラリ musl を実行ファイルに取り込んでいる（静的リンク）。cargo-about はクレートしか集めないので、musl の表記は [licenses/musl-COPYRIGHT](licenses/musl-COPYRIGHT) に置き、musl で作ったときだけ `--license` に出す。中身は Rust が同梱している musl 1.2.5 の `COPYRIGHT`（[公式の配布物](https://musl.libc.org/releases/) `musl-1.2.5.tar.gz` から取り出したもの）。Rust が同梱する musl の版を上げたら、このファイルと `src/cli.rs` の版の表記も合わせて差し替える。

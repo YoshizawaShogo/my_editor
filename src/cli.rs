@@ -3,6 +3,8 @@
 //! ビルド済みのバイナリを配ったときも、受け取った人がライセンス (このエディタ自身と、
 //! 取り込んでいる依存クレートの分) を確認できるよう、全文を実行ファイルに埋め込む。
 //! 依存クレートの分 (THIRD-PARTY-LICENSES.txt) は cargo-about で生成する (about.toml 参照)。
+//! cargo-about はクレートしか集めないので、静的リンクする C のライブラリ (musl) の分は
+//! licenses/ に置いて別に足す。
 
 use std::io::Write;
 
@@ -13,6 +15,15 @@ const LICENSE: &str = env!("CARGO_PKG_LICENSE");
 const LICENSE_MIT: &str = include_str!("../LICENSE-MIT");
 const LICENSE_APACHE: &str = include_str!("../LICENSE-APACHE");
 const THIRD_PARTY_LICENSES: &str = include_str!("../THIRD-PARTY-LICENSES.txt");
+
+/// musl で作ると、Rust が同梱する C の標準ライブラリ musl が実行ファイルに入る
+/// (静的リンク)。配布版 (release.yml) がこれ。glibc で作ったものは OS の glibc を
+/// 呼ぶだけで中身を含まないので、表記も出さない。文面は Rust が同梱する musl の版
+/// (1.2.5) の COPYRIGHT。
+#[cfg(target_env = "musl")]
+const MUSL_COPYRIGHT: Option<&str> = Some(include_str!("../licenses/musl-COPYRIGHT"));
+#[cfg(not(target_env = "musl"))]
+const MUSL_COPYRIGHT: Option<&str> = None;
 
 /// 起動引数が求めていること。
 #[derive(Debug, PartialEq, Eq)]
@@ -120,6 +131,21 @@ Options:
 }
 
 fn license() -> String {
+    let built_in = if MUSL_COPYRIGHT.is_some() {
+        "third-party crates and of the C library (musl)"
+    } else {
+        "third-party crates"
+    };
+    let musl = MUSL_COPYRIGHT.map_or_else(String::new, |copyright| {
+        format!(
+            "\n\
+================================================================================
+musl libc 1.2.5 (C standard library, statically linked)
+================================================================================
+
+{copyright}"
+        )
+    });
     format!(
         "\
 {NAME} {VERSION} is licensed under either of
@@ -128,7 +154,7 @@ fn license() -> String {
   * Apache License, Version 2.0
 
 at your option. Both license texts follow, and after them the licenses of the
-third-party crates built into this program.
+{built_in} built into this program.
 
 ================================================================================
 MIT License (LICENSE-MIT)
@@ -141,7 +167,7 @@ Apache License, Version 2.0 (LICENSE-APACHE)
 
 {LICENSE_APACHE}
 
-{THIRD_PARTY_LICENSES}"
+{THIRD_PARTY_LICENSES}{musl}"
     )
 }
 
@@ -204,6 +230,12 @@ mod tests {
         // above, not again among the crates it is built from.
         let (_, third_party) = text.split_once("THIRD-PARTY LICENSES").unwrap();
         assert!(!third_party.contains(&format!("  - {NAME} ")));
+        // musl is inside the program only when it was built for musl, the way
+        // the released binary is.
+        assert_eq!(
+            text.contains("musl as a whole is licensed"),
+            cfg!(target_env = "musl")
+        );
 
         let Invocation::Print { code, text } = parse_args(&["-V"]) else {
             panic!("expected the version");
