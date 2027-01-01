@@ -304,7 +304,7 @@ fn the_working_directory_is_read_even_when_its_report_arrives_in_pieces() {
     };
 
     // A read can end anywhere, including the middle of the escape sequence.
-    output(&mut editor, b"done\r\n\x1b]7;file://HOST/home/shogo/pro");
+    output(&mut editor, b"done\r\n\x1b]7;file://HOST/home/user/pro");
     output(&mut editor, b"jects/some%20dir\x07src/main.rs:3\r\n");
 
     let effects = editor.update(AppEvent::Mouse(MouseInput {
@@ -322,7 +322,7 @@ fn the_working_directory_is_read_even_when_its_report_arrives_in_pieces() {
         matches!(
             effects.as_slice(),
             [Effect::ReadFile { path, .. }]
-                if path == &PathBuf::from("/home/shogo/projects/some dir/src/main.rs")
+                if path == &PathBuf::from("/home/user/projects/some dir/src/main.rs")
         ),
         "{effects:?}"
     );
@@ -478,9 +478,7 @@ fn ctrl_clicking_a_path_in_the_log_opens_it_at_that_line() {
     // this sequence's terminator.
     editor.update(AppEvent::Terminal(TerminalEvent::Output {
         token,
-        bytes:
-            b"\x1b]7;file://HOST/home/shogo/projects/my_atcoder_cli\x1b\\\x1b]2;my_atcoder_cli\x07"
-                .to_vec(),
+        bytes: b"\x1b]7;file://HOST/home/user/projects/example\x1b\\\x1b]2;example\x07".to_vec(),
     }));
     editor.update(AppEvent::Terminal(TerminalEvent::Output {
         token,
@@ -502,7 +500,7 @@ fn ctrl_clicking_a_path_in_the_log_opens_it_at_that_line() {
         matches!(
             effects.as_slice(),
             [Effect::ReadFile { path, .. }]
-                if path == &PathBuf::from("/home/shogo/projects/my_atcoder_cli/src/editor/mod.rs")
+                if path == &PathBuf::from("/home/user/projects/example/src/editor/mod.rs")
         ),
         "{effects:?}"
     );
